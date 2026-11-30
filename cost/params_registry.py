@@ -1075,7 +1075,7 @@ PARAMS_REGISTRY = {
 
     'Out Of Vessel Shield Thickness': {
         'group': 'Shielding', 'units': 'cm',
-        'description': 'Thickness of the out-of-vessel radiation shield',
+        'description': 'Thickness of the out-of-vessel side and bottom radiation shield (open top)',
         'source': 'User Input', 'hidden': False, 'array_mode': None},
 
     'Out Of Vessel Shield Material': {
@@ -1090,7 +1090,7 @@ PARAMS_REGISTRY = {
 
     'Out Of Vessel Shield Mass': {
         'group': 'Shielding', 'units': 'kg',
-        'description': 'Total mass of the out-of-vessel radiation shield',
+        'description': 'Total mass of the out-of-vessel side and bottom radiation shield (open top)',
         'source': 'Calculated', 'hidden': False, 'array_mode': None},
 
     'Outer Shield Outer Radius': {

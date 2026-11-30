@@ -35,14 +35,29 @@ def cylinder_annulus_mass(outer_radius , inner_radius,height, material ):
     return mass # in kg
 
 def calculate_shielding_masses(params):
+    """Calculate shield masses, with an open-top outer side and bottom shield.
+
+    Dimensions are in cm, material densities in g/cm^3, and masses in kg.
+    The bottom spans the full outer radius and has the same thickness as the
+    side wall. No top shield is included, leaving the service/RVACS path open.
+    """
     params['In Vessel Shield Mass'] = cylinder_annulus_mass(params['In Vessel Shield Outer Radius'],\
     params['In Vessel Shield Inner Radius'], params['Vessel Height'], params['In Vessel Shield Material'] )
-    params['Outer Shield Outer Radius'] = params['Out Of Vessel Shield Thickness'] + params['Vessels Total Radius']
-    params['Outer Shield Inner Radius'] = params['Outer Shield Outer Radius'] - params['Out Of Vessel Shield Thickness']
 
-    outer_shield_mass = cylinder_annulus_mass(params['Outer Shield Outer Radius'], params['Outer Shield Inner Radius'],\
-    params['Vessels Total Height'], params['Out Of Vessel Shield Material']) 
-    params['Out Of Vessel Shield Mass'] = params['Out Of Vessel Shield Effective Density Factor'] * outer_shield_mass
+    thickness = params['Out Of Vessel Shield Thickness']
+    inner_radius = params['Vessels Total Radius']
+    outer_radius = inner_radius + thickness
+    params['Outer Shield Outer Radius'] = outer_radius
+    params['Outer Shield Inner Radius'] = inner_radius
+
+    side_volume = np.pi * (outer_radius**2 - inner_radius**2) * params['Vessels Total Height']
+    bottom_volume = np.pi * outer_radius**2 * thickness
+    params['Out Of Vessel Shield Mass'] = (
+        (side_volume + bottom_volume)
+        * materials_densities(params['Out Of Vessel Shield Material'])
+        * params['Out Of Vessel Shield Effective Density Factor']
+        / 1000
+    )
 
 def mass_flow_rate(params):
     loop_factor = 1
