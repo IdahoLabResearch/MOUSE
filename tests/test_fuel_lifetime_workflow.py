@@ -161,6 +161,24 @@ class FuelLifetimeWorkflowTests(unittest.TestCase):
                 results.export_to_materials.assert_not_called()
                 self.assertEqual(params['Fuel Lifetime Status'], expected_status)
 
+    def test_shielding_conflict_stops_both_workflows_before_openmc(self):
+        for workflow in (utils.run_openmc, utils.run_openmc_3d):
+            for reactor_type in ('LTMR', 'GCMR', 'HPMR'):
+                with self.subTest(workflow=workflow.__name__, reactor_type=reactor_type):
+                    params = self.params()
+                    params.update({
+                        'reactor type': reactor_type,
+                        'Dynamic Shielding Calculation': True,
+                        'Out Of Vessel Shield Thickness': 0,
+                    })
+                    before = params.copy()
+                    with self.assertRaisesRegex(ValueError, 'Remove this thickness input'):
+                        workflow(MagicMock(), MagicMock(), params)
+                    self.watts.PluginOpenMC.assert_not_called()
+                    self.watts.Database.assert_not_called()
+                    self.openmc.run.assert_not_called()
+                    self.assertEqual(params, before)
+
     def test_run_openmc_preserves_diagnostics_and_restores_flags_after_error(self):
         params = self.params(shutdown=True)
         params['Isothermal Temperature Coefficients'] = True

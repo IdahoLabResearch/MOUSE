@@ -43,7 +43,8 @@ class ShieldingMassTests(unittest.TestCase):
     def test_zero_outer_thickness_has_no_side_or_bottom_mass(self):
         params = self.shield_params()
         params['Out Of Vessel Shield Thickness'] = 0.0
-        calculate_shielding_masses(params)
+        with self.assertWarnsRegex(UserWarning, 'No out-of-vessel shielding'):
+            calculate_shielding_masses(params)
         self.assertEqual(params['Out Of Vessel Shield Mass'], 0.0)
         self.assertEqual(params['Outer Shield Inner Radius'], params['Outer Shield Outer Radius'])
         self.assertGreater(params['In Vessel Shield Mass'], 0.0)
@@ -65,6 +66,27 @@ class ShieldingMassTests(unittest.TestCase):
         expected_volume = math.pi * (90.0**2 * 160.0 - 80.0**2 * 150.0)
         self.assertEqual(params['Outer Shield Outer Radius'], 90.0)
         self.assertAlmostEqual(params['Out Of Vessel Shield Mass'], expected_volume * 1.1 * 0.5 / 1000)
+
+    def test_invalid_or_missing_thickness_fails_before_mutating_masses(self):
+        for value in (-1, float('nan'), float('inf'), None, 'invalid', True):
+            with self.subTest(value=value):
+                params = self.shield_params()
+                params['Out Of Vessel Shield Thickness'] = value
+                before = params.copy()
+                with self.assertRaisesRegex(ValueError, 'finite, nonnegative'):
+                    calculate_shielding_masses(params)
+                self.assertEqual(params, before)
+        params = self.shield_params()
+        del params['Out Of Vessel Shield Thickness']
+        with self.assertRaisesRegex(ValueError, 'required when dynamic shielding is disabled'):
+            calculate_shielding_masses(params)
+
+    def test_resolved_dynamic_thickness_can_be_used_for_mass(self):
+        fixed = self.shield_params()
+        resolved = dict(fixed, **{'Dynamic Shielding Calculation': True})
+        calculate_shielding_masses(fixed)
+        calculate_shielding_masses(resolved)
+        self.assertEqual(resolved['Out Of Vessel Shield Mass'], fixed['Out Of Vessel Shield Mass'])
 
 
 if __name__ == '__main__':

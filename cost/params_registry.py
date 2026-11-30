@@ -1048,6 +1048,11 @@ PARAMS_REGISTRY = {
     # =========================================================
     # Shielding
     # =========================================================
+    'Dynamic Shielding Calculation': {
+        'group': 'Shielding', 'units': '',
+        'description': 'Estimate out-of-vessel thickness when True; omit the outer thickness input. False (default) requires a supplied thickness. In-vessel thickness remains user-defined.',
+        'source': 'User Input', 'hidden': False, 'array_mode': None},
+
     'In Vessel Shield Thickness': {
         'group': 'Shielding', 'units': 'cm',
         'description': 'Thickness of the in-vessel radiation shield (0 if none)',
@@ -1075,7 +1080,7 @@ PARAMS_REGISTRY = {
 
     'Out Of Vessel Shield Thickness': {
         'group': 'Shielding', 'units': 'cm',
-        'description': 'Thickness of the out-of-vessel side and bottom radiation shield (open top)',
+        'description': 'Thickness of the out-of-vessel side and bottom radiation shield (open top). Required in fixed mode; omit in dynamic mode. Zero is allowed with a warning.',
         'source': 'User Input', 'hidden': False, 'array_mode': None},
 
     'Out Of Vessel Shield Material': {

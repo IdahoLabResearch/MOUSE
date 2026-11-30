@@ -14,6 +14,7 @@ from core_design.fuel_lifetime import (
 )
 #from core_design.correction_factor import corrected_keff_steady_state       #Use this line and comment the previuos line if you run steady state
 from core_design.peaking_factor import compute_pin_peaking_factors
+from core_design.shielding_inputs import validate_dynamic_shielding_inputs
 
 import pandas
 
@@ -1664,6 +1665,7 @@ def _run_operating_depletion_and_lifecycle(
 
 
 def run_openmc(build_openmc_model, heat_flux_monitor, params):
+    validate_dynamic_shielding_inputs(params)
     params.setdefault('Shutdown Margin Calc', False)
     params.setdefault('Isothermal Temperature Coefficients', False)
     params.setdefault('Cold Shutdown Temperature', 300)
@@ -1735,6 +1737,7 @@ def run_openmc(build_openmc_model, heat_flux_monitor, params):
 
 def run_openmc_3d(build_openmc_model, heat_flux_monitor, params):
     """Run the existing explicit 3D MOUSE depletion workflow."""
+    validate_dynamic_shielding_inputs(params)
     params.setdefault('Shutdown Margin Calc', False)
     params.setdefault('Isothermal Temperature Coefficients', False)
     params.setdefault('Cold Shutdown Temperature', 300)

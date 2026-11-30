@@ -1,5 +1,6 @@
 # Copyright 2025, Battelle Energy Alliance, LLC, ALL RIGHTS RESERVED
 import numpy as np 
+from core_design.shielding_inputs import validate_resolved_shielding_thickness
 
 def ellipsoid_shell(a, b, c):
     return 4*np.pi*np.power(((a*b)**1.6 + (a*c)**1.6 + (b*c)**1.6)/3, 1/1.6)
@@ -41,10 +42,10 @@ def calculate_shielding_masses(params):
     The bottom spans the full outer radius and has the same thickness as the
     side wall. No top shield is included, leaving the service/RVACS path open.
     """
+    thickness = validate_resolved_shielding_thickness(params)
     params['In Vessel Shield Mass'] = cylinder_annulus_mass(params['In Vessel Shield Outer Radius'],\
     params['In Vessel Shield Inner Radius'], params['Vessel Height'], params['In Vessel Shield Material'] )
 
-    thickness = params['Out Of Vessel Shield Thickness']
     inner_radius = params['Vessels Total Radius']
     outer_radius = inner_radius + thickness
     params['Outer Shield Outer Radius'] = outer_radius
