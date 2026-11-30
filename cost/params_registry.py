@@ -1155,7 +1155,7 @@ PARAMS_REGISTRY = {
 
     'WEP Nominal Density': {
         'group': 'Shielding', 'units': 'g/cm³',
-        'description': 'Nominal WEP transport density (default 1.1); engineering mass density must remain consistent if overridden.',
+        'description': 'Nominal WEP density used for both transport and engineering mass before applying the effective density factor (default 1.1).',
         'source': 'User Input', 'hidden': False, 'array_mode': None},
 
     'Shielding Batches': {

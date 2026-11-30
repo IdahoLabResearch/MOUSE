@@ -46,6 +46,7 @@ import openmc.deplete
 from core_design.correction_factor import corrected_keff_static
 from core_design.openmc_materials_database import collect_shielding_materials_data
 from core_design.shielding_inputs import (
+    SHIELDING_GEOMETRY_INPUTS,
     validate_dynamic_shielding_inputs, validate_resolved_shielding_thickness,
 )
 from reactor_engineering_evaluation.vessels_calcs import vessels_specs
@@ -171,30 +172,7 @@ def _required(params: Mapping[str, Any], names: Sequence[str]) -> None:
 
 def prepare_shielding_geometry(params: MutableMapping[str, Any]) -> None:
     """Update derived shield/vessel dimensions after the core has been built."""
-    _required(
-        params,
-        [
-            "Core Radius",
-            "In Vessel Shield Thickness",
-            "Active Height",
-            "Axial Reflector Thickness",
-            "Vessel Thickness",
-            "Vessel Lower Plenum Height",
-            "Vessel Upper Plenum Height",
-            "Vessel Upper Gas Gap",
-            "Vessel Bottom Depth",
-            "Vessel Material",
-            "Gap Between Vessel And Guard Vessel",
-            "Guard Vessel Thickness",
-            "Guard Vessel Material",
-            "Gap Between Guard Vessel And Cooling Vessel",
-            "Cooling Vessel Thickness",
-            "Cooling Vessel Material",
-            "Gap Between Cooling Vessel And Intake Vessel",
-            "Intake Vessel Thickness",
-            "Intake Vessel Material",
-        ],
-    )
+    _required(params, SHIELDING_GEOMETRY_INPUTS)
     params["In Vessel Shield Inner Radius"] = float(params["Core Radius"])
     params["In Vessel Shield Outer Radius"] = (
         float(params["Core Radius"])
@@ -247,7 +225,7 @@ def extract_bol_core_leakage(
     radial_leakage_fraction = float(current.sum())
     if radial_leakage_fraction <= 0.0:
         raise RuntimeError(
-            "The BOL shielding leakage tally is zero. Check the named outer "
+            "The BOL shielding leakage tally is zero. Check the outer "
             "vacuum boundary and boc_shielding_leakage_current tally."
         )
     if kappa_fission_ev_per_source <= 0.0:

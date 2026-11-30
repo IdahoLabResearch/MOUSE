@@ -1,5 +1,8 @@
 import math
+import sys
+from types import SimpleNamespace
 import unittest
+from unittest.mock import MagicMock, patch
 
 from reactor_engineering_evaluation.tools import calculate_shielding_masses
 
@@ -87,6 +90,30 @@ class ShieldingMassTests(unittest.TestCase):
         calculate_shielding_masses(fixed)
         calculate_shielding_masses(resolved)
         self.assertEqual(resolved['Out Of Vessel Shield Mass'], fixed['Out Of Vessel Shield Mass'])
+
+    def test_nominal_wep_density_override_scales_engineering_mass(self):
+        params = self.shield_params()
+        calculate_shielding_masses(params)
+        original_mass = params['Out Of Vessel Shield Mass']
+        params['WEP Nominal Density'] = 2.2
+        calculate_shielding_masses(params)
+        self.assertAlmostEqual(params['Out Of Vessel Shield Mass'], 2 * original_mass)
+
+    def test_additional_shield_material_uses_transport_catalog_density(self):
+        params = self.shield_params()
+        params['Out Of Vessel Shield Material'] = 'ordinary_concrete'
+        collector = MagicMock(return_value={'ordinary_concrete': SimpleNamespace(density=2.3)})
+        with patch.dict(sys.modules, {
+            'core_design.openmc_materials_database': SimpleNamespace(collect_shielding_materials_data=collector),
+        }):
+            calculate_shielding_masses(params)
+        collector.assert_called_once_with(params)
+        expected_volume = math.pi * (100.0**2 * 170.0 - 80.0**2 * 150.0)
+        self.assertAlmostEqual(params['Out Of Vessel Shield Mass'], expected_volume * 2.3 * 0.5 / 1000)
+
+    def test_existing_materials_do_not_require_transport_catalog(self):
+        with patch.dict(sys.modules, {'core_design.openmc_materials_database': None}):
+            calculate_shielding_masses(self.shield_params())
 
 
 if __name__ == '__main__':

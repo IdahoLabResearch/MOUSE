@@ -14,6 +14,7 @@ from core_design.utils import (
     validate_gcmr_shutdown_rod_layout,
 )
 from core_design.openmc_materials_database import collect_materials_data
+from core_design.shielding_tallies import add_dynamic_shielding_tallies
 
 """
 An OpenMC function that accepts an instance of "parameters"
@@ -955,6 +956,7 @@ def build_openmc_model_GCMR(params):
     mgxs_lib.domains = [core]
     mgxs_lib.build_library()
     mgxs_lib.add_to_tallies_file(tallies_file, merge=False)
+    add_dynamic_shielding_tallies(params, core_geometry, tallies_file, group_edges)
 
     # Peaking factor tally (mesh-based for GCMR to avoid slow distribcell on stochastic TRISO geometry).
     # Uses a 20×20 mesh with a material filter on the fuel kernel for accurate spatial power distribution.

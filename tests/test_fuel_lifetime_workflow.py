@@ -2,7 +2,11 @@
 
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from io import StringIO
+import os
+from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -66,6 +70,151 @@ class FuelLifetimeWorkflowTests(unittest.TestCase):
 
     def record(self, params, times, keff):
         record_fuel_lifetime(params, estimate_fuel_lifetime(times, keff))
+
+    def dynamic_params(self, reactor_type='LTMR'):
+        params = self.params(shutdown=True)
+        params.update({
+            'reactor type': reactor_type,
+            'Dynamic Shielding Calculation': True,
+            'Isothermal Temperature Coefficients': True,
+            'Temperature Perturbation': 100,
+            'In Vessel Shield Thickness': 10 if reactor_type == 'LTMR' else 0,
+            'In Vessel Shield Material': 'B4C_natural',
+            'Out Of Vessel Shield Material': 'WEP',
+            'Out Of Vessel Shield Effective Density Factor': 0.5,
+            'Vessel Thickness': 2,
+            'Vessel Lower Plenum Height': 5,
+            'Vessel Upper Plenum Height': 6,
+            'Vessel Upper Gas Gap': 7,
+            'Vessel Bottom Depth': 8,
+            'Vessel Material': 'SA508',
+            'Gap Between Vessel And Guard Vessel': 3,
+            'Guard Vessel Thickness': 4,
+            'Guard Vessel Material': 'stainless_steel',
+            'Gap Between Guard Vessel And Cooling Vessel': 5,
+            'Cooling Vessel Thickness': 6,
+            'Cooling Vessel Material': 'stainless_steel',
+            'Gap Between Cooling Vessel And Intake Vessel': 7,
+            'Intake Vessel Thickness': 8,
+            'Intake Vessel Material': 'stainless_steel',
+        })
+        return params
+
+    def test_dynamic_workflow_runs_once_before_depletion_for_all_reactors(self):
+        from reactor_engineering_evaluation.tools import calculate_shielding_masses
+        from reactor_engineering_evaluation.vessels_calcs import vessels_specs
+        for reactor in ('LTMR', 'GCMR', 'HPMR'):
+            with self.subTest(reactor=reactor), TemporaryDirectory() as directory:
+                params = self.dynamic_params(reactor)
+                events = []
+                original_directory = Path.cwd()
+                caller = Path(directory).resolve()
+                params['Shielding Working Directory'] = 'shielding_outputs'
+                def estimate(target, statepoint):
+                    events.append('shielding')
+                    self.assertEqual(statepoint, 'operating-bol.h5')
+                    self.assertTrue(Path(target['cross_sections_xml_location']).is_absolute())
+                    self.assertTrue(Path(target['simplified_chain_thermal_xml']).is_absolute())
+                    self.assertNotIn('Out Of Vessel Shield Thickness', target)
+                    output = Path(target['Shielding Working Directory'])
+                    self.assertFalse(output.is_relative_to(Path.cwd()))
+                    output.mkdir()
+                    (output / 'result.json').write_text('{}')
+                    target['Out Of Vessel Shield Thickness'] = 60
+                    target['In Vessel Shield Inner Radius'] = target['Core Radius']
+                    target['In Vessel Shield Outer Radius'] = target['Core Radius'] + target['In Vessel Shield Thickness']
+                    target['Vessel Radius'] = target['In Vessel Shield Outer Radius']
+                    vessels_specs(target)
+                estimator = MagicMock(side_effect=estimate)
+                def depletion(target, geometry, settings):
+                    events.append('depletion')
+                    self.assertEqual(target['Out Of Vessel Shield Thickness'], 60)
+                    self.record(target, [0, 100, 200], [1.04, 1.02, 0.98])
+                    target.update({
+                        'keff 2D': [1.04, 1.02, 0.98], 'keff 2D Uncertainty': [0.001] * 3,
+                        'keff 3D (2D corrected)': [1.04, 1.02, 0.98],
+                        'keff 3D (2D corrected) Uncertainty': [0.001] * 3,
+                    })
+                    return 150, 1000, 9000, None
+                def snapshots(builder, target):
+                    events.append('snapshots')
+                    # Exercise the real snapshot boundary: it runs OpenMC but
+                    # must never invoke shielding again or reject solver output.
+                    utils._run_static_snapshot(builder, target, 'snapshot.xml', 1000, False)
+                def plugin(target, function):
+                    self.assertFalse(target['Shutdown Margin Calc'])
+                    events.append('build-operating')
+                    plugin_parent = Path.cwd()
+                    with TemporaryDirectory(dir=caller) as work:
+                        try:
+                            os.chdir(work)
+                            return function()
+                        finally:
+                            os.chdir(plugin_parent)
+                self.watts.PluginOpenMC.return_value.side_effect = plugin
+                self.openmc.run.side_effect = lambda: events.append('openmc')
+                with patch.dict(sys.modules, {'core_design.shielding': SimpleNamespace(estimate_dynamic_shielding=estimator)}), \
+                     patch.object(utils, 'openmc_depletion', side_effect=depletion), \
+                     patch.object(utils, '_latest_statepoint_file', side_effect=['operating-bol.h5', 'lifecycle.h5']), \
+                     patch.object(utils, '_run_lifecycle_snapshot_calculations', side_effect=snapshots):
+                    try:
+                        os.chdir(caller)
+                        utils.run_openmc(MagicMock(), MagicMock(), params)
+                    finally:
+                        os.chdir(original_directory)
+                estimator.assert_called_once_with(params, 'operating-bol.h5')
+                self.assertEqual(events, ['build-operating', 'openmc', 'shielding', 'depletion', 'snapshots', 'openmc'])
+                self.assertTrue((caller / 'shielding_outputs' / 'result.json').is_file())
+                self.assertEqual(Path(params['Shielding Working Directory']), caller / 'shielding_outputs')
+                self.assertTrue(params['Shutdown Margin Calc'])
+                self.assertTrue(params['Isothermal Temperature Coefficients'])
+                self.assertEqual(params['Common Temperature'], 900)
+                self.assertEqual(params['Uranium Mass'], 10)
+                calculate_shielding_masses(params)
+                fixed = dict(params, **{'Dynamic Shielding Calculation': False})
+                calculate_shielding_masses(fixed)
+                self.assertEqual(params['Out Of Vessel Shield Mass'], fixed['Out Of Vessel Shield Mass'])
+
+    def test_shielding_failure_stops_before_depletion_and_restores_user_flags(self):
+        params = self.dynamic_params()
+        estimator = MagicMock(side_effect=RuntimeError('shielding failed'))
+        self.watts.PluginOpenMC.return_value.side_effect = lambda target, function: function()
+        with patch.dict(sys.modules, {'core_design.shielding': SimpleNamespace(estimate_dynamic_shielding=estimator)}), \
+             patch.object(utils, '_latest_statepoint_file', return_value='operating-bol.h5'), \
+             patch.object(utils, 'openmc_depletion') as depletion, \
+             patch.object(utils, '_run_lifecycle_snapshot_calculations') as snapshots:
+            with self.assertRaisesRegex(RuntimeError, 'shielding failed'):
+                utils.run_openmc(MagicMock(), MagicMock(), params)
+            depletion.assert_not_called()
+            snapshots.assert_not_called()
+        self.assertNotIn('Out Of Vessel Shield Thickness', params)
+        self.assertTrue(params['Shutdown Margin Calc'])
+        self.assertTrue(params['Isothermal Temperature Coefficients'])
+        self.assertEqual(params['Common Temperature'], 900)
+
+    def test_fixed_depletion_does_not_import_shielding_or_require_early_thickness(self):
+        params = self.params()
+        with patch.dict(sys.modules, {'core_design.shielding': None}), \
+             patch.object(utils, 'openmc_depletion', return_value=(150, 1000, 9000, None)):
+            utils.run_depletion_analysis(params)
+        self.assertEqual(params['Uranium Mass'], 10)
+        self.assertNotIn('Shielding Working Directory', params)
+        self.assertNotIn('Out Of Vessel Shield Thickness', params)
+
+    def test_incomplete_dynamic_inputs_stop_before_plugin_or_openmc(self):
+        params = self.params()
+        params['Dynamic Shielding Calculation'] = True
+        with self.assertRaisesRegex(ValueError, 'Declare shielding and vessel inputs before'):
+            utils.run_openmc(MagicMock(), MagicMock(), params)
+        self.watts.PluginOpenMC.assert_not_called()
+        self.openmc.run.assert_not_called()
+
+    def test_explicit_3d_workflow_rejects_dynamic_mode_before_transport(self):
+        params = self.dynamic_params()
+        with self.assertRaisesRegex(NotImplementedError, 'supported through run_openmc'):
+            utils.run_openmc_3d(MagicMock(), MagicMock(), params)
+        self.watts.PluginOpenMC.assert_not_called()
+        self.openmc.run.assert_not_called()
 
     def test_requested_shutdown_analysis_does_not_bypass_operating_guard(self):
         for values in ([0.99, 0.98], [1.04, 1.02], [1.02, 1.03]):

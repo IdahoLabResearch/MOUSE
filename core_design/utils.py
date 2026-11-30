@@ -6,6 +6,7 @@ import watts
 import traceback  # print full stack traces for OpenMC failures
 import glob
 import os
+from pathlib import Path
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 from core_design.correction_factor import corrected_keff_2d, corrected_keff_static
@@ -14,7 +15,9 @@ from core_design.fuel_lifetime import (
 )
 #from core_design.correction_factor import corrected_keff_steady_state       #Use this line and comment the previuos line if you run steady state
 from core_design.peaking_factor import compute_pin_peaking_factors
-from core_design.shielding_inputs import validate_dynamic_shielding_inputs
+from core_design.shielding_inputs import (
+    require_dynamic_shielding_inputs, validate_dynamic_shielding_inputs,
+)
 
 import pandas
 
@@ -782,6 +785,12 @@ def openmc_depletion(params, lattice_geometry, settings):
 
 def run_depletion_analysis(params):
     openmc.run()
+    if params.get('Dynamic Shielding Calculation', False):
+        # This statepoint belongs to the operating core built by the WATTS
+        # plugin, before depletion or any lifecycle snapshot changes its XML.
+        # Import only in dynamic mode to preserve the fixed-input dependency path.
+        from core_design.shielding import estimate_dynamic_shielding
+        estimate_dynamic_shielding(params, _latest_statepoint_file())
     lattice_geometry = openmc.Geometry.from_xml()
     settings = openmc.Settings.from_xml()
     fuel_lifetime_days, mass_U235, mass_U238, pf_summary = \
@@ -1665,7 +1674,17 @@ def _run_operating_depletion_and_lifecycle(
 
 
 def run_openmc(build_openmc_model, heat_flux_monitor, params):
-    validate_dynamic_shielding_inputs(params)
+    dynamic_shielding = validate_dynamic_shielding_inputs(params)
+    if dynamic_shielding:
+        require_dynamic_shielding_inputs(params)
+        # WATTS removes its temporary run directory. Resolve output and data
+        # paths in the caller's directory before entering the plugin.
+        shielding_root = params.get('Shielding Working Directory', 'shielding_runs')
+        params['Shielding Working Directory'] = str(Path(shielding_root).expanduser().resolve())
+        for key in ('cross_sections_xml_location', 'simplified_chain_thermal_xml'):
+            if key in params:
+                params[key] = str(Path(params[key]).expanduser().resolve())
+        print(f"Dynamic shielding outputs: {params['Shielding Working Directory']}")
     params.setdefault('Shutdown Margin Calc', False)
     params.setdefault('Isothermal Temperature Coefficients', False)
     params.setdefault('Cold Shutdown Temperature', 300)
@@ -1737,7 +1756,13 @@ def run_openmc(build_openmc_model, heat_flux_monitor, params):
 
 def run_openmc_3d(build_openmc_model, heat_flux_monitor, params):
     """Run the existing explicit 3D MOUSE depletion workflow."""
-    validate_dynamic_shielding_inputs(params)
+    if validate_dynamic_shielding_inputs(params):
+        raise NotImplementedError(
+            'Dynamic shielding uses the 2D core leakage correction and is '
+            'supported through run_openmc for LTMR, GCMR, and HPMR. '
+            'Use run_openmc, or disable dynamic shielding and supply '
+            'Out Of Vessel Shield Thickness for run_openmc_3d.'
+        )
     params.setdefault('Shutdown Margin Calc', False)
     params.setdefault('Isothermal Temperature Coefficients', False)
     params.setdefault('Cold Shutdown Temperature', 300)

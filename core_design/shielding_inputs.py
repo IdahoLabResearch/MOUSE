@@ -14,6 +14,28 @@ import warnings
 DYNAMIC_SHIELDING = 'Dynamic Shielding Calculation'
 OUTER_THICKNESS = 'Out Of Vessel Shield Thickness'
 
+SHIELDING_GEOMETRY_INPUTS = (
+    'Core Radius',
+    'In Vessel Shield Thickness',
+    'Active Height',
+    'Axial Reflector Thickness',
+    'Vessel Thickness',
+    'Vessel Lower Plenum Height',
+    'Vessel Upper Plenum Height',
+    'Vessel Upper Gas Gap',
+    'Vessel Bottom Depth',
+    'Vessel Material',
+    'Gap Between Vessel And Guard Vessel',
+    'Guard Vessel Thickness',
+    'Guard Vessel Material',
+    'Gap Between Guard Vessel And Cooling Vessel',
+    'Cooling Vessel Thickness',
+    'Cooling Vessel Material',
+    'Gap Between Cooling Vessel And Intake Vessel',
+    'Intake Vessel Thickness',
+    'Intake Vessel Material',
+)
+
 
 def validate_dynamic_shielding_inputs(params):
     """Reject conflicting dynamic inputs, allowing legacy late fixed inputs.
@@ -79,3 +101,19 @@ def validate_resolved_shielding_thickness(params):
             stacklevel=2,
         )
     return thickness
+
+
+def require_dynamic_shielding_inputs(params):
+    """Require geometry, material, and data inputs before dynamic transport."""
+    required = SHIELDING_GEOMETRY_INPUTS + (
+        'In Vessel Shield Material', 'Out Of Vessel Shield Material',
+        'Out Of Vessel Shield Effective Density Factor', 'Power MWt',
+        'cross_sections_xml_location', 'simplified_chain_thermal_xml',
+    )
+    missing = [name for name in required if name not in params]
+    if missing:
+        raise ValueError(
+            'Dynamic shielding requires these inputs before run_openmc(): '
+            + ', '.join(missing)
+            + '. Declare shielding and vessel inputs before calling run_openmc.'
+        )

@@ -3,6 +3,7 @@
 import openmc
 import numpy as np
 from core_design.openmc_materials_database import collect_materials_data
+from core_design.shielding_tallies import add_dynamic_shielding_tallies
 from core_design.pins_arrangement import (
     SUPPORTED_LTMR_SHUTDOWN_ROD_COUNTS,
 )
@@ -942,6 +943,7 @@ def build_openmc_model_LTMR(params):
     mgxs_lib.domains = [core]
     mgxs_lib.build_library()
     mgxs_lib.add_to_tallies_file(tallies_file, merge=False)
+    add_dynamic_shielding_tallies(params, core_geometry, tallies_file, group_edges)
 
     # Peaking factor tally (pin power)
     pin_filter = openmc.DistribcellFilter(fuel_cell)
