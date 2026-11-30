@@ -11,6 +11,8 @@ from cost.cost_estimation import detailed_bottom_up_cost_estimate
 
 import warnings
 warnings.filterwarnings("ignore")
+# Keep the explicit zero-shield warning visible even when other warnings are suppressed.
+warnings.filterwarnings("default", message=r"Out-of-vessel shield thickness is 0 cm\.", category=UserWarning)
 
 import time
 time_start = time.time()

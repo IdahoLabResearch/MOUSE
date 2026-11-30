@@ -130,6 +130,17 @@ python -m examples.watts_exec_HPMR
 ```
 Examples of the results are [here](./assets/Ref_Results)
 
+Dynamic out-of-vessel shielding examples are also available for all three
+designs. For example:
+
+```bash
+python -m examples.watts_exec_LTMR_dynamic_shielding
+```
+
+See [fixed and dynamic shielding](./docs/dynamic_shielding.md) for all three
+commands, required nuclear data, input rules, and interpretation of extrapolated
+results. The existing examples continue to use supplied shielding thickness.
+
 ### Cost database change tracking
 
 `cost/Cost_Database.xlsx` is the human-edited source of truth. Before MOUSE
