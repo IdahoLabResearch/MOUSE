@@ -280,7 +280,7 @@ params['Onsite Coolant Inventory'] = 3.3 * params['Power MWt']  # kg
 # According to https://www.nationalacademies.org/read/12844/chapter/6#69, the helium loss rate is 10% per year,
 # so 1/10 of the initial inventory is replenished annually.
 # Without purification, helium needs to be replaced more frequently.
-params['Replacement Coolant Inventory'] = params['Onsite Coolant Inventory'] / 10
+params['Replacement Coolant Inventory'] = params['Onsite Coolant Inventory'] / 1 # Replacing all of the coolant inventory on every He tanker truck visit (currently 49.5 kg).
 params['Annual Coolant Supply Frequency'] = 1 if params['Primary Loop Purification'] else 4
 
 total_refueling_period = params['Fuel Lifetime'] + params['Refueling Period'] + params['Startup Duration after Refueling'] # days
@@ -334,6 +334,9 @@ update_params({
     'Radwaste Building Slab Roof Volume': 0,  # m^3
     'Radwaste Building Basement Volume': 0,  # m^3
     'Radwaste Building Exterior Walls Volume': 0,  # m^3,
+    'GEN Radiation Monitor Count': 1,
+    'GEN Security Camera Count': 12,
+    'GEN Motion Detector Count': 24,
     'Interest Rate': 0.07,
     'Discount Rate': 0.07,
     'Construction Duration': 12,  # months
@@ -526,7 +529,6 @@ params['Servicing Hot Cell Annual Rate'] = int(np.floor(365* (11/12) / 3 ))
 params['Servicing Hot Cell Count'] = np.ceil( params['Servicing Rate Per Facility'] / params['Servicing Hot Cell Annual Rate'] )
 params['Radioactive Waste Processing Hot Cell Count'] = 1
 params['He Gas Replenishment Per Hot Cell'] = ((3*3*5) * 2 * params['Servicing Hot Cell Annual Rate'] * 2 + 0.1 * (10*30*7)*12) * params['m3_to_kg_He_RT_atmospheric']
-params['He Gas Replenishment'] = (params['Servicing Hot Cell Count'] * params['He Gas Replenishment Per Hot Cell'] + params['Radioactive Waste Processing Hot Cell Count'] * params['He Gas Replenishment Per Hot Cell'] + params['CoolantInventoryRPV_Mass'] * params['Servicing Rate Per Facility'])
 
 params['SER Operator FTEs Per Facility'] = np.ceil(0.0 + 33.33333333333329 * (scale_var_SER ** 0.4771212547196621))
 params['SER Engineering Headcount'] = np.ceil(0.0 + 124.99999999999939 * (scale_var_SER ** 0.3010299956639814))
@@ -549,6 +551,8 @@ params['Dwell Time GenSite'] = 1/365 #[years]
 params['Dwell Time Serv'] = 1/365 #[years]
 params['Dwell Time Reactor Transport GenSite'] = 2/365 #[years]
 params['Dwell Time Reactor Transport Serv'] = 2/365 #[years]
+
+params['He Gas Replenishment'] = (params['Servicing Hot Cell Count'] * params['He Gas Replenishment Per Hot Cell'] + params['Radioactive Waste Processing Hot Cell Count'] * params['He Gas Replenishment Per Hot Cell'] + params['CoolantInventoryRPV_Mass'] * params['Servicing Rate Per Facility']) + (params['Generating Sites Count'] * params['Annual Coolant Supply Frequency'] * params['Replacement Coolant Inventory'])
 
 #ToDo: Road Length and Site Perimeter shouldn't be the same.
 params['SER Road Length'] = -1539388.0000975644 + 1540607.3153829477 * (scale_var_SER ** 8.588964624690402e-05)
@@ -595,7 +599,7 @@ params['Helicopter Count'] = np.rint( 0.0 + 0.5 * (scale_var_SER ** 0.301) )
 # **************************************************************************************************************************
 #                                           Sec. 12: Post Processing
 # **************************************************************************************************************************
-params['Number of Samples'] = 100  # number of samples for cost uncertainty analysis
+params['Number of Samples'] = 1  # number of samples for cost uncertainty analysis
 # Estimate costs using the cost database file and save the output to an Excel file
 estimate = detailed_bottom_up_cost_estimate('cost/Cost_Database.xlsx')
 elapsed_time = (time.time() - time_start) / 60  # calculate execution time
